@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from pipelines.audio_gen import AUDIO_PROVIDERS, synthesize_dialogue
 from pipelines.editor import generate_srt, has_ffmpeg, image_to_clip_cmd, stitch_movie_cmd
 from pipelines.image_gen import IMAGE_PROVIDERS, generate_shot_image
+from pipelines.reel_downloader import build_ytdlp_command, download_public_reel, has_ytdlp, validate_reel_url
 from pipelines.script import STYLE_PRESETS, expand_script, expand_with_groq_optional
 from pipelines.studio_render import render_single_shot, save_data_url, stitch_shots_to_movie
 from pipelines.video_gen import VideoQueueRotator, dispatch_comfyui_video
@@ -145,12 +146,18 @@ class StitchRequest(BaseModel):
     title: str = "FlowForge Stitched Movie"
 
 
+class DownloadReelRequest(BaseModel):
+    url: str = Field(..., min_length=8, max_length=500)
+    quality: str = "1080p"  # best_mp4 | 1080p | 720p | audio_mp3
+
+
 @app.get("/api/health")
 def health():
     return {
         "status": "ok",
-        "version": "2.0.0",
+        "version": "2.1.0",
         "ffmpeg_installed": has_ffmpeg(),
+        "ytdlp_installed": has_ytdlp(),
         "styles": STYLE_PRESETS,
         "workflows": [p.name for p in WORKFLOW_DIR.glob("*.json")],
         "comfyui_url": os.getenv("COMFYUI_URL", "http://127.0.0.1:8188"),
@@ -254,6 +261,27 @@ async def studio_generate_shot(req: GenerateShotRequest):
 
     res["mode"] = req.mode
     res["model"] = req.model
+    assets = _read_json(ASSETS_FILE, [])
+    assets.insert(0, res)
+    _write_json(ASSETS_FILE, assets[:100])
+    return res
+
+
+@app.post("/api/studio/download-reel/plan")
+def studio_download_reel_plan(req: DownloadReelRequest):
+    try:
+        info = validate_reel_url(req.url)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    cmd = " ".join(build_ytdlp_command(info["url"], quality=req.quality))
+    return {"ok": True, "platform": info["platform"], "ytdlp_installed": has_ytdlp(), "command": cmd}
+
+
+@app.post("/api/studio/download-reel")
+def studio_download_reel(req: DownloadReelRequest):
+    res = download_public_reel(DATA_DIR, req.url, quality=req.quality)
+    if not res.get("ok"):
+        raise HTTPException(status_code=400, detail=res.get("error", "Reel download failed"))
     assets = _read_json(ASSETS_FILE, [])
     assets.insert(0, res)
     _write_json(ASSETS_FILE, assets[:100])

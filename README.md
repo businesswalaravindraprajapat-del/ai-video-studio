@@ -14,7 +14,9 @@ ai-video-studio/
 │   │   ├── image_gen.py      # Cloudflare FLUX + Leonardo + Pollinations
 │   │   ├── video_gen.py      # Round-robin free queue + ComfyUI Wan 2.2 / LTX-2.5
 │   │   ├── audio_gen.py      # Edge-TTS + ElevenLabs + Stable Audio / Suno / local music
-│   │   └── editor.py         # FFmpeg Ken Burns, stitch, SRT burn-in, color grade, upscale
+│   │   ├── editor.py         # FFmpeg Ken Burns, stitch, SRT burn-in, color grade, upscale
+│   │   ├── studio_render.py  # Real local MP4 shot renderer & Scenebuilder stitcher
+│   │   └── reel_downloader.py # Safe public IG/YT/FB yt-dlp Reel & MP3 downloader
 │   └── comfyui_workflows/
 │       ├── wan22_i2v_t2v.json
 │       └── ltx25_audio_multishot.json

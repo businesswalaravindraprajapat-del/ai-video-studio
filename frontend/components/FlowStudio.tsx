@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 
-type ViewId = "create" | "scenebuilder" | "elements" | "models";
+type ViewId = "create" | "scenebuilder" | "elements" | "downloader" | "models";
 type GenMode = "text_to_video" | "frames_to_video" | "ingredients_to_video" | "extend";
 
 interface StudioAsset {
@@ -106,10 +106,18 @@ export function FlowStudio() {
   const [providers, setProviders] = useState<ProviderRow[]>([]);
   const [activeAsset, setActiveAsset] = useState<StudioAsset | null>(null);
   const [sequence, setSequence] = useState<StudioAsset[]>([]);
-  const [healthInfo, setHealthInfo] = useState<{ ffmpeg: boolean; comfy: string }>({
+  const [healthInfo, setHealthInfo] = useState<{ ffmpeg: boolean; ytdlp: boolean; comfy: string }>({
     ffmpeg: false,
+    ytdlp: false,
     comfy: "",
   });
+
+  // Reel Downloader state
+  const [reelUrl, setReelUrl] = useState("");
+  const [reelQuality, setReelQuality] = useState("1080p");
+  const [reelBusy, setReelBusy] = useState(false);
+  const [reelCmd, setReelCmd] = useState("");
+  const [reelErr, setReelErr] = useState("");
 
   // Director Dock state
   const [prompt, setPrompt] = useState(
@@ -158,7 +166,7 @@ export function FlowStudio() {
       ]);
       if (hRes.ok) {
         const h = await hRes.json();
-        setHealthInfo({ ffmpeg: !!h.ffmpeg_installed, comfy: h.comfyui_url || "" });
+        setHealthInfo({ ffmpeg: !!h.ffmpeg_installed, ytdlp: !!h.ytdlp_installed, comfy: h.comfyui_url || "" });
       }
       if (aRes.ok) {
         const a = await aRes.json();
@@ -329,6 +337,48 @@ export function FlowStudio() {
     }
   }
 
+  async function handlePreviewYtdlpCmd() {
+    setReelErr("");
+    setReelCmd("");
+    try {
+      const res = await fetch("/api/studio/download-reel/plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: reelUrl, quality: reelQuality }),
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.detail || "Invalid URL");
+      setReelCmd(d.command);
+      showToast(`${d.platform} command ready!`);
+    } catch (err) {
+      setReelErr(err instanceof Error ? err.message : "Could not generate command.");
+    }
+  }
+
+  async function handleDownloadReel(e: React.FormEvent) {
+    e.preventDefault();
+    if (!reelUrl.trim() || reelBusy) return;
+    setReelBusy(true);
+    setReelErr("");
+    try {
+      const res = await fetch("/api/studio/download-reel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: reelUrl, quality: reelQuality }),
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.detail || "Download failed");
+      setAssets((prev) => [d, ...prev]);
+      if (d.kind !== "audio") setActiveAsset(d);
+      setReelUrl("");
+      showToast(`Downloaded ${d.platform} ${d.kind === "audio" ? "MP3" : "MP4"} (${d.duration}s)!`);
+    } catch (err) {
+      setReelErr(err instanceof Error ? err.message : "Download failed.");
+    } finally {
+      setReelBusy(false);
+    }
+  }
+
   function moveSeq(idx: number, dir: -1 | 1) {
     const next = [...sequence];
     const target = idx + dir;
@@ -359,6 +409,7 @@ export function FlowStudio() {
               ["create", "✦", "Create Studio"],
               ["scenebuilder", "▤", `Scenebuilder (${sequence.length})`],
               ["elements", "◈", `Ingredients (${elements.length})`],
+              ["downloader", "↓", "Reel Downloader"],
               ["models", "⇄", "Models & Queue"],
             ] as const).map(([id, icon, label]) => (
               <button
@@ -401,6 +452,8 @@ export function FlowStudio() {
                 ? "Flow Scenebuilder Timeline"
                 : view === "elements"
                 ? "Locked Character Ingredients"
+                : view === "downloader"
+                ? "IG / YT / FB Reel Downloader"
                 : "2026 Models & Free-Tier Queue"}
             </span>
             <span className="hidden md:inline-block text-[11px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
@@ -673,6 +726,138 @@ export function FlowStudio() {
                     ))}
                   </tbody>
                 </table>
+              </div>
+            </div>
+          )}
+
+          {view === "downloader" && (
+            <div className="space-y-4">
+              <form
+                onSubmit={handleDownloadReel}
+                className="rounded-2xl border border-white/10 bg-[#0d0f15] p-4 space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-semibold">Reels &amp; Shorts Link Downloader</h2>
+                    <p className="text-xs text-zinc-400">
+                      Paste a public Instagram Reel, YouTube Short/video, or Facebook Reel URL to save via yt-dlp directly into your library &amp; Scenebuilder.
+                    </p>
+                  </div>
+                  <span className="text-[11px] px-2.5 py-0.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-300">
+                    {healthInfo.ytdlp ? "yt-dlp Ready" : "CLI Mode"}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 text-xs">
+                  <input
+                    value={reelUrl}
+                    onChange={(e) => setReelUrl(e.target.value)}
+                    placeholder="https://www.instagram.com/reel/...  or  https://youtube.com/shorts/...  or  https://fb.watch/..."
+                    className="md:col-span-7 px-3 py-2.5 rounded-xl bg-zinc-950 border border-white/10 focus:outline-none focus:border-amber-400"
+                  />
+                  <select
+                    value={reelQuality}
+                    onChange={(e) => setReelQuality(e.target.value)}
+                    className="md:col-span-2 px-2.5 py-2.5 rounded-xl bg-zinc-950 border border-white/10"
+                  >
+                    <option value="1080p">1080p MP4</option>
+                    <option value="720p">720p MP4</option>
+                    <option value="best_mp4">Best MP4</option>
+                    <option value="audio_mp3">Audio MP3</option>
+                  </select>
+                  <button
+                    type="submit"
+                    disabled={reelBusy || !reelUrl.trim()}
+                    className="md:col-span-3 rounded-xl glow-btn text-zinc-950 font-bold py-2.5 px-4 disabled:opacity-40 cursor-pointer"
+                  >
+                    {reelBusy ? "Downloading…" : "↓ Download Reel"}
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-400">
+                  <span>Public URLs only • Respect platform terms &amp; creator rights (no DRM/login bypass).</span>
+                  <button
+                    type="button"
+                    onClick={handlePreviewYtdlpCmd}
+                    className="px-2.5 py-1 rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 text-zinc-200 cursor-pointer"
+                  >
+                    Generate yt-dlp Command
+                  </button>
+                </div>
+
+                {reelErr && (
+                  <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
+                    {reelErr}
+                  </p>
+                )}
+
+                {reelCmd && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                      <span>Local CLI Command</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(reelCmd);
+                          showToast("yt-dlp command copied!");
+                        }}
+                        className="px-2 py-0.5 rounded bg-white/5 border border-white/10 text-zinc-200 cursor-pointer"
+                      >
+                        Copy
+                      </button>
+                    </div>
+                    <pre className="text-[11px] p-3 rounded-xl bg-zinc-950 border border-white/10 overflow-x-auto whitespace-pre-wrap break-all">
+                      {reelCmd}
+                    </pre>
+                  </div>
+                )}
+              </form>
+
+              <div className="rounded-2xl border border-white/10 bg-[#0d0f15] p-4 space-y-2.5">
+                <h3 className="text-sm font-semibold">Downloaded Reels &amp; Audio</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {assets
+                    .filter((a) => a.kind === "download" || a.kind === "audio")
+                    .map((d) => (
+                      <div
+                        key={d.id}
+                        className="rounded-xl border border-white/10 bg-white/[0.03] p-3 space-y-2 text-xs"
+                      >
+                        <div className="font-semibold truncate">{d.title || d.filename}</div>
+                        <div className="text-zinc-400">
+                          {d.duration}s • {(d.size_bytes / 1048576).toFixed(2)} MB
+                        </div>
+                        <div className="flex gap-1.5">
+                          <a
+                            href={d.video_url}
+                            download={d.filename}
+                            className="px-2.5 py-1 rounded-lg bg-white text-zinc-950 font-semibold"
+                          >
+                            ⬇ Save
+                          </a>
+                          {d.kind !== "audio" && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActiveAsset(d);
+                                setSequence((p) => [...p, d]);
+                                setView("create");
+                                showToast("Opened in Cinema Stage & added to Scenebuilder!");
+                              }}
+                              className="px-2.5 py-1 rounded-lg border border-white/15 bg-white/5 cursor-pointer"
+                            >
+                              + Scenebuilder
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  {!assets.some((a) => a.kind === "download" || a.kind === "audio") && (
+                    <p className="text-xs text-zinc-500 col-span-full">
+                      No downloaded reels yet — paste a public IG, YT, or FB link above.
+                    </p>
+                  )}
+                </div>
               </div>
             </div>
           )}
