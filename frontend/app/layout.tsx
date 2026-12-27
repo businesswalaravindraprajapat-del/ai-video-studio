@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "AI Video Studio — Free Hybrid Text-to-Video & Movie Pipeline",
+  title: "FlowForge Studio — Kling AI & Google Flow–Style AI Video Workspace",
   description:
-    "Auto script expansion, free-tier round-robin video queue (Veo 3.1, Dreamina, Kling, Hailuo, Runway), local ComfyUI Wan 2.2 & LTX-2.5 workflows, Edge-TTS audio, and FFmpeg stitching.",
+    "Text-to-Video, Frames-to-Video, Ingredients/Elements, Scenebuilder timeline, multi-character Edge-TTS voices, round-robin free-tier queue, and real FFmpeg MP4 rendering.",
 };
 
 export default function RootLayout({
@@ -14,7 +14,9 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className="min-h-screen antialiased">{children}</body>
+      <body className="min-h-screen antialiased selection:bg-amber-500/30 selection:text-white">
+        {children}
+      </body>
     </html>
   );
 }
