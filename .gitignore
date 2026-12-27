@@ -1,0 +1,29 @@
+# Node / Next.js
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/next-env.d.ts
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Secrets & Runtime Data
+.env
+data/
+demo_output/
+
+# Large Open-Source Weights
+models/*.safetensors
+models/*.ckpt
+models/*.pt
+models/*.pth
+models/*.bin
+!models/.gitkeep
+!models/README.md
+
+# OS
+.DS_Store

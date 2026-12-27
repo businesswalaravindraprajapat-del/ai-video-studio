@@ -1,0 +1,8 @@
+{
+  "_comment": "LTX-2.5 — ComfyUI API Workflow for multi-shot video with native synchronized audio",
+  "1": { "class_type": "CheckpointLoaderSimple", "inputs": { "ckpt_name": "ltx-2.5-dev.safetensors" } },
+  "6": { "class_type": "CLIPTextEncode", "inputs": { "text": "Multi-shot dramatic cinematic sequence with synced dialogue and SFX, 24fps", "clip": ["1", 1] } },
+  "7": { "class_type": "CLIPTextEncode", "inputs": { "text": "static, blurry, distorted, watermark", "clip": ["1", 1] } },
+  "8": { "class_type": "EmptyLTXVLatentVideo", "inputs": { "width": 768, "height": 1280, "length": 121, "batch_size": 1 } },
+  "9": { "class_type": "SamplerCustom", "inputs": { "model": ["1", 0], "positive": ["6", 0], "negative": ["7", 0], "latent_image": ["8", 0], "steps": 28, "cfg": 3.5 } }
+}
